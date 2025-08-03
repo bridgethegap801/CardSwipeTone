@@ -1,5 +1,5 @@
 import { CreditCard, HelpCircle } from "lucide-react";
-import AudioGenerator from "@/components/audio-generator";
+import AudioGenerator from "../components/audio-generator";
 
 export default function Home() {
   return (

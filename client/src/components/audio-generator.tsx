@@ -7,6 +7,7 @@ import { Info } from "lucide-react";
 import { TrackData, AudioSettings, trackDataSchema, audioSettingsSchema, GeneratedFile } from "@shared/schema";
 import TrackInput from "./track-input";
 import AudioPreview from "./audio-preview";
+import CreditCardForm from "./credit-card-form";
 import { generateAudio } from "@/lib/audio-synthesis";
 
 export default function AudioGenerator() {
@@ -86,10 +87,29 @@ export default function AudioGenerator() {
     alert("Data validation passed!");
   };
 
+  const handleCardDataUpdate = (cardData: any) => {
+    // Update track forms with encoded card data
+    if (cardData.track1) {
+      trackForm.setValue("track1.data", cardData.track1);
+      trackForm.setValue("track1.enabled", true);
+    }
+    if (cardData.track2) {
+      trackForm.setValue("track2.data", cardData.track2);
+      trackForm.setValue("track2.enabled", true);
+    }
+    if (cardData.track3) {
+      trackForm.setValue("track3.data", cardData.track3);
+      trackForm.setValue("track3.enabled", true);
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
       {/* Left Column - Data Input */}
       <div className="lg:col-span-2 space-y-6">
+        {/* Credit Card Form */}
+        <CreditCardForm onCardDataUpdate={handleCardDataUpdate} />
+        
         <Form {...trackForm}>
           <TrackInput />
         </Form>
