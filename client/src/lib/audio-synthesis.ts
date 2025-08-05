@@ -25,7 +25,9 @@ export async function generateAudio(
 
   // Generate audio for each enabled track
   let combinedBuffer: AudioBuffer | null = null;
+  const trackBuffers: { [key: string]: AudioBuffer } = {};
 
+  // First pass: generate individual track buffers
   for (const [trackName, track] of enabledTracks) {
     if (!track.data.trim()) continue;
 
@@ -42,12 +44,15 @@ export async function generateAudio(
         audioSettings.quality
       );
 
-      // Combine buffers for preview (just use the first one for simplicity)
+      const bufferKey = `${trackName}_${direction}`;
+      trackBuffers[bufferKey] = audioBuffer;
+
+      // Use first buffer for preview duration reference
       if (!combinedBuffer) {
         combinedBuffer = audioBuffer;
       }
 
-      // Create downloadable file
+      // Create individual track files
       const blob = await audioBufferToBlob(audioBuffer, audioSettings.format);
       const url = URL.createObjectURL(blob);
       const fileName = `magstripe_${trackName}_${direction}.${audioSettings.format}`;
@@ -61,6 +66,39 @@ export async function generateAudio(
         track: trackName,
         direction,
       });
+    }
+  }
+
+  // Second pass: create combined audio files
+  if (Object.keys(trackBuffers).length > 1) {
+    const directions = audioSettings.direction === 'both' 
+      ? ['forward', 'reverse'] 
+      : [audioSettings.direction];
+
+    for (const direction of directions) {
+      const directionBuffers = Object.entries(trackBuffers)
+        .filter(([key]) => key.endsWith(`_${direction}`))
+        .map(([_, buffer]) => buffer);
+
+      if (directionBuffers.length > 1) {
+        const combinedAudioBuffer = await combineAudioBuffers(directionBuffers, sampleRate);
+        const blob = await audioBufferToBlob(combinedAudioBuffer, audioSettings.format);
+        const url = URL.createObjectURL(blob);
+        const fileName = `magstripe_combined_${direction}.${audioSettings.format}`;
+
+        files.push({
+          name: fileName,
+          size: blob.size,
+          duration: combinedAudioBuffer.duration,
+          blob,
+          url,
+          track: 'combined',
+          direction,
+        });
+
+        // Use combined buffer for preview
+        combinedBuffer = combinedAudioBuffer;
+      }
     }
   }
 
@@ -118,6 +156,35 @@ async function generateTrackAudio(
   buffer.copyToChannel(noisyData, 0);
 
   return buffer;
+}
+
+async function combineAudioBuffers(buffers: AudioBuffer[], sampleRate: number): Promise<AudioBuffer> {
+  if (buffers.length === 0) {
+    throw new Error("No buffers to combine");
+  }
+  
+  if (buffers.length === 1) {
+    return buffers[0];
+  }
+
+  // Find the maximum duration and length
+  const maxDuration = Math.max(...buffers.map(b => b.duration));
+  const maxLength = Math.max(...buffers.map(b => b.length));
+  
+  const audioContext = new AudioContext({ sampleRate });
+  const combinedBuffer = audioContext.createBuffer(1, maxLength, sampleRate);
+  const combinedData = combinedBuffer.getChannelData(0);
+
+  // Mix all buffers together
+  for (const buffer of buffers) {
+    const bufferData = buffer.getChannelData(0);
+    for (let i = 0; i < bufferData.length && i < combinedData.length; i++) {
+      // Add signals together with reduced amplitude to prevent clipping
+      combinedData[i] += bufferData[i] / buffers.length;
+    }
+  }
+
+  return combinedBuffer;
 }
 
 async function audioBufferToBlob(buffer: AudioBuffer, format: string): Promise<Blob> {
